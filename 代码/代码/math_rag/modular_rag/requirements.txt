@@ -1,0 +1,7 @@
+opensearch-py>=2.5.0
+requests>=2.31.0
+PyYAML>=6.0.1
+openai>=1.40.0
+jieba>=0.42.1
+modelscope>=1.28.0
+

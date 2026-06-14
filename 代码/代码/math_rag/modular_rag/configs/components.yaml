@@ -1,0 +1,35 @@
+retrieval:
+  fulltext:
+    field_names: ["knowledge_content_seg"]
+    top_n: 20
+  embedding:
+    field_name: "bge_m3_1024_vec"
+    max_length: 1024
+    top_n: 20
+    score_threshold: 0.25
+  hybrid:
+    fulltext:
+      top_n: 20
+    embedding:
+      top_n: 20
+      score_threshold: 0.25
+    coarse:
+      rrf_k: 60
+      top_n: 20
+    reranker:
+      max_length: 1024
+      score_threshold: 0.1
+      top_n: 10
+
+pipeline:
+  enable_query_rewrite: true
+  enable_rerank: true
+  enable_small2big: true
+  enable_knowledge_formatter: true
+  enable_answer_trace: false
+  small2big:
+    doc_field: "file_id"
+    chunk_field: "chunk_id"
+    prev_chunk_num: 1
+    next_chunk_num: 1
+

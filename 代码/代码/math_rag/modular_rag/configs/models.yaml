@@ -1,0 +1,27 @@
+segment:
+  model: "jieba"
+  url: "local://jieba"
+  timeout: 5
+
+embedding:
+  model: "bge-m3"
+  url: "http://IP:9200/Rag/Embedding"
+  max_length: 8096
+  timeout: 10
+
+reranker:
+  enabled: true
+  backend: "qwen3_vllm_yesno"
+  model: "qwen3-reranker-0.6b"
+  tokenizer: "/home/beau/models/qwen3-reranker-0.6b"
+  url: "http://127.0.0.1:18001/v1"
+  api_key: "token-abcd"
+  timeout: 30
+  instruction: "Given a web search query, retrieve relevant passages that answer the query"
+
+llm:
+  enabled: true
+  model: "qwen2.5-32b-instruct"
+  url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+  api_key: "APIKEY"
+

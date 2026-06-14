@@ -1,0 +1,4 @@
+{"record_type":"doc","reference":"什么是RAG.docx","answer":"RAG是检索增强生成技术，通过先检索知识再生成答案。","knowledge_type":"text","chunk_id":"1","chunk_cnt":"2"}
+{"record_type":"doc","reference":"什么是RAG.docx","answer":"RAG能够降低幻觉，提升专业领域问答准确率。","knowledge_type":"text","chunk_id":"2","chunk_cnt":"2"}
+{"record_type":"qa","reference":"FAQ.xlsx","question":"什么是混合检索","answer":"混合检索是将稀疏检索与稠密检索融合，比如BM25加Embedding。","knowledge_type":"text"}
+

@@ -1,0 +1,228 @@
+# ==========================================================================
+# math_rag.yaml — 数学领域混合 RAG 系统统一配置
+# ==========================================================================
+# 本文件是 run_math_lightrag.py 的唯一配置源。
+# 所有参数均可通过同名大写环境变量覆盖，例如：
+#   YAML 中 llm.api_base  ->  环境变量 VLLM_API_BASE
+#
+# 优先级：环境变量 > math_rag.yaml > 代码内硬编码默认值
+# ==========================================================================
+
+# --------------------------------------------------------------------------
+# 工作目录与文档加载
+# --------------------------------------------------------------------------
+paths:
+  working_dir: "/home/beau/lightrag/math_rag_final/junior_kg"
+  documents_dir: "/home/beau/lightrag/math_markdown/junior/人教版"
+  document_pattern: "*.md"
+
+# --------------------------------------------------------------------------
+# LLM 推理（vLLM OpenAI 兼容接口）
+# --------------------------------------------------------------------------
+llm:
+  api_base: "http://localhost:8000/v1"
+  api_key: "token-abcd"
+  model_name: "qwen3-4b-instruct"
+  # api_base: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+  # api_key: "sk-abeb34d948b94a65989f1294e5dd8bad"
+  # model_name: "qwen3.5-plus"
+  max_tokens: 12000
+  temperature: 0.1
+  timeout: 300
+
+# --------------------------------------------------------------------------
+# 查询阶段专用 LLM（可选，未配置时回退到 llm）
+# --------------------------------------------------------------------------
+intent_llm:
+  # 典型用法：意图识别用更小模型 + 更低温度
+  api_base: "http://localhost:8000/v1"
+  api_key: "token-abcd"
+  model_name: "qwen3-4b-instruct"
+  max_tokens: 2048
+  temperature: 0.0
+  timeout: 120
+
+# RAG 检索后最终回答生成（可选，未配置时回退到 llm）
+rag_answer_llm:
+  # 典型用法：答案生成用更强模型或不同温度
+  api_base: "http://localhost:8000/v1"
+  api_key: "token-abcd"
+  model_name: "qwen3-4b-instruct"
+  max_tokens: 8192
+  temperature: 0
+  timeout: 300
+
+# --------------------------------------------------------------------------
+# Summary（实体/关系描述生成）
+# --------------------------------------------------------------------------
+summary:
+  max_tokens: 500
+  length_recommended: 400         # 必须 <= max_tokens
+  context_size: 12000
+
+# --------------------------------------------------------------------------
+# 文本分块
+# --------------------------------------------------------------------------
+chunking:
+  chunk_token_size: 1200
+  chunk_overlap_token_size: 100
+  shared_chunk_index_enabled: false   # 旧版外部预分块（与 hook 同步冲突，保持 false）
+  recursive_chunking:
+    enabled: true
+    max_chunk_size: 1200
+    min_chunk_size: 500
+    # 优先级从前到后，支持普通字符串；如需正则可写 "re:<pattern>"
+    split_logic: ["\n# ","\n## ","\n### ","\n#### ","\n\n","\n","。",".","；",";","，",","," "]
+    max_depth: 8
+    # 长文档保护：先窗口分段，再在子段内递归，避免递归层级过深
+    long_doc_threshold_tokens: 16000
+    long_doc_window_tokens: 4000
+    long_doc_overlap_tokens: 200
+
+# --------------------------------------------------------------------------
+# Embedding（支持 "ollama" 或本地模型路径）
+# --------------------------------------------------------------------------
+embedding:
+  mode: "ollama"   # "ollama" 或模型路径  /home/beau/train_embedding/merged_qwen3_embedding_sft
+  ollama_host: "http://localhost:11434"
+  ollama_model: "qwen3-embedding:0.6b"
+  local_device: "cuda"            # auto / cuda / cpu
+  max_embed_tokens: 512
+  local_max_length: 512           # 本地模型截断长度（实际取 min(local_max_length, max_embed_tokens)）
+  dim: 1024
+  use_custom_dimensions: true     # 仅 qwen3-embedding 支持自定义维度
+  batch_size: 100
+
+# --------------------------------------------------------------------------
+# Query 查询参数
+# --------------------------------------------------------------------------
+query:
+  rag_eval: false               # RAG测评模式开关：true=测评模板输出，false=正常问答
+  top_k: 30
+  chunk_top_k: 3               # 最终返回给 LLM 的 chunk 上限（最终截断）
+  max_entity_tokens: 5000
+  max_relation_tokens: 6000
+  max_total_tokens: 20000
+  # Chunk 侧参数解耦：
+  # 1) kg_chunk_rerank_top_k   作用于 LightRAG KG chunk 混合上下文 rerank（细粒度融合阶段）
+  # 2) kg_chunk_min_rerank_score 作用于 KG chunk rerank 最小分数阈值
+  # 3) chunk_top_k             仅控制最终返回 chunk 数（与 rerank top_k 解耦）
+  kg_chunk_rerank_top_k: 3    # 0=跟随 chunk_top_k
+  kg_chunk_min_rerank_score: 0.55
+  # KG chunk 向量分数阈值（仅 KG/mix 内部 chunks_vdb 检索链路生效；0=不额外过滤）
+  kg_chunk_embedding_score_threshold: 0.35
+  # KG 实体向量分数阈值（仅实体检索链路生效；0=不额外过滤）
+  entity_embedding_score_threshold: 0.65
+  # KG 实体/关系候选 rerank 独立参数（仅知识图谱路径生效）
+  # 说明：该参数与 modular_naive.reranker.top_n / score_threshold 解耦
+  kg_rerank_top_k: 10          # 0=跟随 top_k；>0 时按该值截断 KG 候选
+  kg_min_rerank_score: 0.8     # KG 路径最小 rerank 分数阈值
+
+# --------------------------------------------------------------------------
+# 性能
+# --------------------------------------------------------------------------
+performance:
+  max_parallel_insert: 8
+  entity_extract_max_retries: 0   # 实体>0 但关系==0 时重试次数
+
+# --------------------------------------------------------------------------
+# 实体融合
+# --------------------------------------------------------------------------
+entity_merge:
+  method: "native_merge"          # native_merge / embedding_merge
+  auto_rebuild_after_merge: true
+  # merge_output_dir 默认为 {working_dir}/merge_outputs，可覆盖
+
+# --------------------------------------------------------------------------
+# Modular Naive RAG（OpenSearch 混合检索替代原生 naive）
+# --------------------------------------------------------------------------
+modular_naive:
+  enabled: true
+  query_rewrite_enabled: true
+  query_hook_enabled: true        # 总开关：naive/mix 是否复用 external retriever
+  strict_init: false              # 初始化失败是否直接报错退出
+  embedding_switch_mode: false    # true=仅切换/构建当前 embedding 向量库（不重新抽取实体关系）
+  rebuild_confirm_enabled: true   # embedding向量库 命中失败时是否要求终端二次确认
+  rebuild_confirm_keyword: "YES"  # 二次确认口令（输入后才继续构建当前 embedding 数据库）
+  rebuild_confirm_timeout_seconds: 60  # 交互确认超时秒数（0=不超时）
+  auto_rebuild_on_miss_non_interactive: false  # 非交互终端下命中失败是否自动继续（默认否）
+  auto_rebuild_on_miss_non_interactive: false  # 非交互终端默认不自动构建
+
+  # --- OpenSearch 连接 ---
+  opensearch:
+    host: "127.0.0.1"
+    port: 9200
+    user: "admin"
+    password: "admin"
+    index_name: "math_junior_rag_chunks" # 小学"math_primary_rag_chunks"、初中"math_junior_rag_chunks"、高中"math_senior_rag_chunks"
+
+  # --- HNSW ANN 向量索引 ---
+  vector:
+    method: "hnsw"                # hnsw = 显式 ANN；其他值使用集群默认
+    engine: "nmslib"              # nmslib / lucene
+    space_type: "cosinesimil"     # cosinesimil / l2 / innerproduct
+    hnsw_m: 24
+    hnsw_ef_construction: 128
+    hnsw_ef_search: 128
+
+  # --- 检索模式 ---
+  retrieval: 
+    mode: "hybrid"                # hybrid / embedding_only / fulltext_only
+    fulltext_top_n: 40
+    embedding_top_n: 40
+    embedding_score_threshold: 0.35
+    rrf_k: 60
+    coarse_top_n: 20
+
+  # vllm serve /home/beau/models/qwen3-reranker-0.6b/   --served-model-name qwen3-reranker-0.6b   --host 0.0.0.0   --port 18001   --tensor-parallel-size 1   --max-model-len 
+  # 8192   --gpu-memory-utilization 0.2   --api-key token-abcd
+  # --- Reranker（HTTP 服务；Modular 与 KG 共用底层模型连接）---
+  # KG 的“单独调用”由 query.kg_rerank_top_k / query.kg_min_rerank_score 控制
+  # 单独启动示例（KG/Modular 可共用，也可改端口单独起一套服务）:
+  # vllm serve /home/beau/models/qwen3-reranker-0.6b/ --served-model-name qwen3-reranker-0.6b --host 0.0.0.0 --port 18001 --tensor-parallel-size 1 --max-model-len 8192 --gpu-memory-utilization 0.2 --api-key token-abcd
+  reranker:
+    enabled: true
+    backend: "qwen3_vllm_yesno"   # legacy_http / qwen3_vllm_yesno
+    url: "http://127.0.0.1:18001/v1"
+    api_key: "token-abcd"
+    model: "qwen3-reranker-0.6b"
+    tokenizer: "/home/beau/models/qwen3-reranker-0.6b"
+    instruction: "Given a mathematical query, retrieve relevant passages that answer the query"
+    top_n: 10
+    score_threshold: 0.55
+    max_length: 8192
+    timeout: 60
+
+  # --- 二次切块（Naive 细粒度检索）---
+  sub_chunking:
+    chunk_token_size: 300         # 0 或 >= 大块则禁用
+    chunk_overlap_token_size: 50
+
+  # --- Modular 递归切块（向量检索链路）---
+  recursive_chunking:
+    enabled: true
+    max_chunk_size: 256
+    min_chunk_size: 80
+    # 未配置时回退到 chunking.recursive_chunking.split_logic
+    split_logic: ["\n# ","\n## ","\n### ","\n#### ","\n\n","\n","。",".","；",";","，",","," "]
+    max_depth: 8
+    long_doc_threshold_tokens: 16000
+    long_doc_window_tokens: 4000
+    long_doc_overlap_tokens: 200
+
+  # --- Small2Big ---
+  small2big:
+    enabled: true
+    prev: 1
+    next: 1
+
+  # --- 上下文格式 ---
+  context_format: "simple"        # simple / detailed / json
+
+  # --- QA 例题库 ---
+  qa:
+    enabled: true
+    index_name: "math_junior_rag_qa" # 小学"math_primary_rag_qa"、初中"math_junior_rag_qa"、高中"math_senior_rag_qa"
+    top_n: 3
+    retrieval_mode: "hybrid"      # 默认同 retrieval.mode
+    data_path: ""                 # JSONL 文件路径（首次自动加载）
